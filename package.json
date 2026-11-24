@@ -1,0 +1,12 @@
+{
+  "name": "telemedi-qa",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "dotenv": "16.4.7"
+  }
+}
