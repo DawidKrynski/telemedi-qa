@@ -1,5 +1,6 @@
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { credentials, expectLoginRejected, login } from './support/auth';
+import { bookPaid, chooseDrug, openPrescriptionBooking } from './support/booking';
 
 // Never use the shared account for negative login checks: five wrong passwords lock it for every candidate.
 test('logowanie nieistniejacego uzytkownika jest odrzucone i nie wpuszcza dalej', async ({ page }) => {
@@ -9,5 +10,16 @@ test('logowanie nieistniejacego uzytkownika jest odrzucone i nie wpuszcza dalej'
 
 test.describe('konto wspolne', () => {
   test.skip(!credentials(), 'brak TELEMEDI_LOGIN / TELEMEDI_PASSWORD w .env');
-  // Sciezka umowienia konsultacji z recepta: dopisywana po przejsciu jej recznie na koncie wspolnym.
+
+  test('umowienie konsultacji z recepta do przekazania platnosci', async ({ page }) => {
+    const { login: user, password } = credentials()!;
+    await login(page, user, password);
+    await expect(page).not.toHaveURL(/\/login/);
+
+    await openPrescriptionBooking(page);
+    await chooseDrug(page, 'Alergia', 'Aerius');
+    const booking = await bookPaid(page);
+    expect(booking.status(), await booking.text()).toBeLessThan(300);
+    // TODO (po przywroceniu terminow na srodowisku): asercja przekazania do operatora platnosci i anulowanie konsultacji.
+  });
 });
