@@ -98,7 +98,10 @@ test.describe('wizyta zdalna, konto wlasne', () => {
       // The description changes asynchronously (seen: nothing, then "Dokładną godzinę konsultacji poznasz...",
       // then the login prompt after 1-1.6 s). A plain "not visible" check passes too early, so give the bug
       // 5 s to show up and fail only if it does.
-      const description = page.locator('p.select-wrapper__description--cb');
+      // Two descriptions use this class when slots exist (channel, then slot list); the channel one comes first.
+      const description = page.locator('p.select-wrapper__description--cb').first();
+      // Make sure the click switched the channel (the phone description goes away) before judging the new text.
+      await expect(description).not.toHaveText('Lekarz zadzwoni na twój telefon.');
       const loginPrompt = description.filter({ hasText: 'Wymagane zalogowanie na konto pacjenta' });
       const promptShown = await loginPrompt.waitFor({ timeout: 5_000 }).then(() => true, () => false);
       expect(promptShown, `kanal ${channel}: zalogowany pacjent widzi "Wymagane zalogowanie na konto pacjenta"`).toBe(false);
@@ -112,6 +115,6 @@ test.describe('wizyta zdalna, konto wlasne', () => {
     await expect(page).not.toHaveURL(/\/login/);
     await openRemoteVisit(page);
     await page.getByText('Telefon', { exact: true }).click();
-    await expect(page.locator('p.select-wrapper__description--cb')).toHaveText('Lekarz zadzwoni na twój telefon.');
+    await expect(page.locator('p.select-wrapper__description--cb').first()).toHaveText('Lekarz zadzwoni na twój telefon.');
   });
 });

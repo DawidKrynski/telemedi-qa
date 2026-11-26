@@ -85,4 +85,6 @@ export async function openRemoteVisit(page: Page) {
     await expect(page.getByText('2. Określ kanał komunikacji')).toBeVisible({ timeout: 10_000 });
   }).toPass({ timeout: 60_000 });
   await expect(page).toHaveURL(/\/make-consultation/);
+  // The widget initialises with the phone channel and resets the choice until then; a channel clicked earlier is lost.
+  await expect(page.locator('p.select-wrapper__description--cb').first()).toHaveText('Lekarz zadzwoni na twój telefon.');
 }
