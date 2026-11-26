@@ -9,6 +9,13 @@ export async function openPrescriptionBooking(page: Page) {
   await expect(page.getByText('Wybierz przypadłość')).toBeVisible();
 }
 
+/** Starts waiting for the slot lookup the widget makes before the summary; resolves with the number of free slots. */
+export function watchFreeSlots(page: Page): Promise<number> {
+  return page
+    .waitForResponse((r) => r.request().method() === 'GET' && /\/api\/v2\/terms\//.test(r.url()))
+    .then(async (r) => ((await r.json()) as { total?: number }).total ?? 0);
+}
+
 export async function chooseDrug(page: Page, condition: string, drug: string) {
   await page.getByText(condition, { exact: true }).click();
   await expect(page.getByText('Wybierz jakiego leku potrzebujesz', { exact: false })).toBeVisible();
@@ -30,7 +37,8 @@ export async function chooseDrug(page: Page, condition: string, drug: string) {
 
 /** Ticks consents and books the paid variant; returns the API response of the booking call. */
 export async function bookPaid(page: Page): Promise<Response> {
-  await page.locator('#checkAll').check();
+  await page.getByText('Zaznacz wszystkie', { exact: true }).click();
+  await expect(page.locator('#checkAll')).toBeChecked();
   for (const id of ['#additionalAgreement1', '#additionalAgreement2', '#additionalAgreement3']) {
     await expect(page.locator(id)).toBeChecked();
   }

@@ -2,6 +2,7 @@
   "name": "telemedi-qa",
   "private": true,
   "scripts": {
+    "postinstall": "playwright install chromium",
     "test": "playwright test",
     "report": "playwright show-report"
   },
