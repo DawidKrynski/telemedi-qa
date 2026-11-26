@@ -6,6 +6,12 @@ export function credentials() {
   return login && password ? { login, password } : null;
 }
 
+export function ownCredentials() {
+  const login = process.env.TELEMEDI_OWN_LOGIN;
+  const password = process.env.TELEMEDI_OWN_PASSWORD;
+  return login && password ? { login, password } : null;
+}
+
 export async function acceptCookies(page: Page) {
   const consent = page.getByRole('button', { name: 'Akceptuję' });
   if (await consent.isVisible().catch(() => false)) await consent.click();

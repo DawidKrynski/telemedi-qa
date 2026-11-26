@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { credentials, expectLoginRejected, login } from './support/auth';
-import { bookPaid, chooseDrug, openPrescriptionBooking, watchFreeSlots } from './support/booking';
+import { credentials, expectLoginRejected, login, ownCredentials } from './support/auth';
+import { bookPaid, chooseDrug, openPrescriptionBooking, openRemoteVisit, watchFreeSlots } from './support/booking';
 
 // Never use the shared account for negative login checks: five wrong passwords lock it for every candidate.
 test('logowanie nieistniejacego uzytkownika jest odrzucone i nie wpuszcza dalej', async ({ page }) => {
@@ -51,5 +51,39 @@ test.describe('konto wspolne, zgody', () => {
     for (const id of ['#additionalAgreement1', '#additionalAgreement2', '#additionalAgreement3']) {
       await expect(page.locator(id)).not.toBeChecked();
     }
+  });
+});
+
+test.describe('wizyta zdalna, konto wlasne', () => {
+  test.skip(!ownCredentials(), 'brak TELEMEDI_OWN_LOGIN / TELEMEDI_OWN_PASSWORD w .env');
+
+  // @known-bug: for a logged-in patient the Chat and Video channels say "Wymagane zalogowanie na konto pacjenta".
+  // Red today on purpose, green after the fix. Not wrapped in test.fail(): that would also turn any unrelated
+  // failure (e.g. the page not loading) into a pass and hide it.
+  for (const channel of ['Czat', 'Wideo']) {
+    test(`@known-bug kanal ${channel} nie prosi zalogowanego pacjenta o zalogowanie`, async ({ page }) => {
+      const { login: user, password } = ownCredentials()!;
+      await login(page, user, password);
+      await expect(page).not.toHaveURL(/\/login/);
+      await openRemoteVisit(page);
+      await page.getByText(channel, { exact: true }).click();
+      // The description changes asynchronously (seen: nothing, then "Dokładną godzinę konsultacji poznasz...",
+      // then the login prompt after 1-1.6 s). A plain "not visible" check passes too early, so give the bug
+      // 5 s to show up and fail only if it does.
+      const description = page.locator('p.select-wrapper__description--cb');
+      const loginPrompt = description.filter({ hasText: 'Wymagane zalogowanie na konto pacjenta' });
+      const promptShown = await loginPrompt.waitFor({ timeout: 5_000 }).then(() => true, () => false);
+      expect(promptShown, `kanal ${channel}: zalogowany pacjent widzi "Wymagane zalogowanie na konto pacjenta"`).toBe(false);
+      await expect(description).toBeVisible();
+    });
+  }
+
+  test('kanal Telefon pokazuje opis polaczenia', async ({ page }) => {
+    const { login: user, password } = ownCredentials()!;
+    await login(page, user, password);
+    await expect(page).not.toHaveURL(/\/login/);
+    await openRemoteVisit(page);
+    await page.getByText('Telefon', { exact: true }).click();
+    await expect(page.locator('p.select-wrapper__description--cb')).toHaveText('Lekarz zadzwoni na twój telefon.');
   });
 });

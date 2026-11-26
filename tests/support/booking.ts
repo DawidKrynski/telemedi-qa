@@ -49,3 +49,16 @@ export async function bookPaid(page: Page): Promise<Response> {
   ]);
   return response;
 }
+
+// Opening /pl/make-consultation by URL in a fresh session hangs on a spinner, so go through the menu like a patient.
+export async function openRemoteVisit(page: Page) {
+  // Right after login the app refreshes the session and re-renders the layout, which can close the menu mid-click.
+  // Retry the two clicks until the remote-visit form is on screen.
+  await expect(page.getByText('Sesja odświeżona')).toBeVisible();
+  await expect(async () => {
+    await page.getByText('Umów się', { exact: true }).click({ timeout: 5_000 });
+    await page.getByText('Konsultacja z lekarzem online', { exact: true }).click({ timeout: 5_000 });
+    await expect(page.getByText('2. Określ kanał komunikacji')).toBeVisible({ timeout: 10_000 });
+  }).toPass({ timeout: 60_000 });
+  await expect(page).toHaveURL(/\/make-consultation/);
+}
