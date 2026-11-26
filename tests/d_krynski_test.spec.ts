@@ -1,6 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { credentials, expectLoginRejected, login, ownCredentials } from './support/auth';
-import { bookPaid, chooseDrug, openPrescriptionBooking, openRemoteVisit, watchFreeSlots } from './support/booking';
+import {
+  bookPaid,
+  cancelConsultation,
+  captureApiAuth,
+  chooseDrug,
+  openPrescriptionBooking,
+  openRemoteVisit,
+  watchFreeSlots,
+} from './support/booking';
 
 // Never use the shared account for negative login checks: five wrong passwords lock it for every candidate.
 test('logowanie nieistniejacego uzytkownika jest odrzucone i nie wpuszcza dalej', async ({ page }) => {
@@ -13,18 +21,38 @@ test.describe('konto wspolne', () => {
 
   test('umowienie konsultacji z recepta do przekazania platnosci', async ({ page }) => {
     const { login: user, password } = credentials()!;
+    const auth = captureApiAuth(page);
+    // Stop at the hand-off: the payment operator's page is external, so record the redirect and do not load it.
+    const operatorRequests: string[] = [];
+    await page.route(/^https:\/\/([a-z0-9-]+\.)*tpay\.com\//, (route) => {
+      operatorRequests.push(route.request().url());
+      return route.abort();
+    });
+
     await login(page, user, password);
     await expect(page).not.toHaveURL(/\/login/);
-
     await openPrescriptionBooking(page);
     const freeSlots = watchFreeSlots(page);
     await chooseDrug(page, 'Alergia', 'Aerius');
     // Without a free slot the widget still lets you click "Umow" and sends date "Invalid date" (400).
-    // Fail here with a clear reason instead of a generic error page.
     expect(await freeSlots, 'srodowisko nie ma wolnych terminow (GET /api/v2/terms zwraca 0)').toBeGreaterThan(0);
+    await expect(page.getByText('Do zapłaty (konsultacja receptowa): 59.00 PLN')).toBeVisible();
+    // The summary shows the doctor of the first free slot once the slot is loaded; booking before that sends "Invalid date".
+    await expect(page.getByText('Ten lekarz zostanie przypisany do Twojej wizyty', { exact: false })).toBeVisible();
+
     const booking = await bookPaid(page);
-    expect(booking.status(), await booking.text()).toBeLessThan(300);
-    // TODO (po przywroceniu terminow na srodowisku): asercja przekazania do operatora platnosci i anulowanie konsultacji.
+    expect(booking.status(), await booking.text()).toBe(201);
+    const consultation = (await booking.json()) as { id: string; status: string; type: string };
+    try {
+      expect(consultation.status).toBe('consultation.status.reserved');
+      expect(consultation.type).toBe('consultation.type.prescription');
+      // The app hands the payment over to the external operator (Tpay) with the booked amount.
+      await expect.poll(() => operatorRequests.length, { message: 'brak przekierowania do operatora platnosci' }).toBeGreaterThan(0);
+      expect(new URL(operatorRequests[0]).hostname).toMatch(/(^|\.)tpay\.com$/);
+    } finally {
+      // Shared account: always cancel our own booking, and only ours (by id).
+      await cancelConsultation(page, auth, consultation.id);
+    }
   });
 });
 

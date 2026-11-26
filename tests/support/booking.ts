@@ -50,6 +50,30 @@ export async function bookPaid(page: Page): Promise<Response> {
   return response;
 }
 
+/**
+ * Remembers the API base URL and Authorization header the app uses, so the test can clean up its own booking
+ * through the same API the "Anuluj" button calls (DELETE /api/v2/consultations/{id}).
+ */
+export function captureApiAuth(page: Page) {
+  const auth: { base?: string; headers?: Record<string, string> } = {};
+  page.on('request', (r) => {
+    const m = r.url().match(/^(https:\/\/[^/]+)\/api\/v2\//);
+    // The app sends its token as "x-authorization", not the standard header.
+    const header = r.headers()['x-authorization'];
+    if (m && header) {
+      auth.base = m[1];
+      auth.headers = { 'x-authorization': header };
+    }
+  });
+  return auth;
+}
+
+export async function cancelConsultation(page: Page, auth: ReturnType<typeof captureApiAuth>, id: string) {
+  expect(auth.base, 'brak naglowka x-authorization do sprzatania').toBeTruthy();
+  const r = await page.request.delete(`${auth.base}/api/v2/consultations/${id}`, { headers: auth.headers });
+  expect(r.status(), `anulowanie konsultacji ${id}: ${await r.text()}`).toBe(200);
+}
+
 // Opening /pl/make-consultation by URL in a fresh session hangs on a spinner, so go through the menu like a patient.
 export async function openRemoteVisit(page: Page) {
   // Right after login the app refreshes the session and re-renders the layout, which can close the menu mid-click.
